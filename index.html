@@ -82,6 +82,9 @@
   .option:has(input:checked) { border-color: var(--accent); background: var(--total-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  .tip { display: flex; align-items: center; gap: 12px; min-height: 52px; font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+  .tip input { width: 26px; height: 26px; accent-color: var(--accent); margin: 0; flex: none; }
+
   .empty { color: var(--muted); text-align: center; padding: 8px 0; margin: 0; }
 
   .person-name { font-size: 1.25rem; margin: 0 0 12px; }
@@ -124,8 +127,8 @@
   <section class="card">
     <fieldset class="segmented">
       <legend>Los precios del menú…</legend>
-      <label class="option"><input type="radio" name="itbis" value="excluded" checked> No incluyen ITBIS</label>
-      <label class="option"><input type="radio" name="itbis" value="included"> Ya incluyen ITBIS</label>
+      <label class="option"><input type="radio" name="itbis" value="excluded" autocomplete="off" checked> No incluyen ITBIS</label>
+      <label class="option"><input type="radio" name="itbis" value="included" autocomplete="off"> Ya incluyen ITBIS</label>
     </fieldset>
   </section>
 
@@ -152,6 +155,7 @@
   <section id="people-list" aria-live="polite"></section>
 
   <section class="card table-total">
+    <label class="tip"><input type="checkbox" id="tip" autocomplete="off"> Sumar 10% de propina</label>
     <div class="pay">
       <span class="label">Total de la mesa</span>
       <strong id="table-total" class="amount" aria-live="polite">RD$0.00</strong>
@@ -166,9 +170,12 @@
     names: new Map(),     // person key -> name as first written
     nextId: 1,
     pricesIncludeItbis: false,
+    addTip: false,
   };
 
+  // Both are computed on the subtotal before ITBIS.
   const ITBIS_RATE = 0.18;
+  const TIP_RATE = 0.10;
 
   const MESSAGES = {
     incomplete: "Completa el consumo y la persona",
@@ -210,7 +217,8 @@
     const list = [...people.values()].filter((p) => p.items.length > 0);
     for (const p of list) {
       p.itbis = p.subtotal * ITBIS_RATE;
-      p.total = p.subtotal + p.itbis;
+      p.tip = state.addTip ? p.subtotal * TIP_RATE : 0;
+      p.total = p.subtotal + p.itbis + p.tip;
     }
     // The table pays what each person pays, as shown.
     const table = round2(list.reduce((sum, p) => sum + round2(p.total), 0));
@@ -271,6 +279,7 @@
       el("dl", { class: "breakdown" },
         el("dt", {}, "Subtotal sin ITBIS"), el("dd", {}, money(p.subtotal)),
         el("dt", {}, "ITBIS (18%)"), el("dd", {}, money(p.itbis)),
+        ...(state.addTip ? [el("dt", {}, "Propina (10%)"), el("dd", {}, money(p.tip))] : []),
       ),
       el("div", { class: "pay" },
         el("span", { class: "label" }, "Total a pagar"),
@@ -327,6 +336,11 @@
       render();
     });
   }
+
+  document.getElementById("tip").addEventListener("change", (e) => {
+    state.addTip = e.target.checked;
+    render();
+  });
 
   form.addEventListener("input", () => { errorBox.textContent = ""; });
 

@@ -2,7 +2,7 @@
 
 Una página web donde una mesa anota qué consumió cada persona y ve cuánto paga cada quien, con ITBIS y propina. Es una variante de El serrucho: en vez de dividir la cuenta en partes iguales, cada quien paga lo suyo.
 
-**Enlace publicado:** https://egonzalezh.github.io/serrucho-por-consumo/
+**Enlace publicado:** https://egonzalezh.github.io/ship-something-serrucho/
 
 Toda la aplicación está en [`index.html`](index.html): una sola página estática, sin servidor, sin base de datos y sin claves. No guarda nada; al recargar, la cuenta empieza vacía.
 
@@ -133,7 +133,7 @@ Casos borde y condiciones de uso:
 
 El producto vive en un repositorio de Git que se sube a GitHub.
 
-- **Repositorio:** serrucho-por-consumo, público.
+- **Repositorio:** ship-something-serrucho, público (la spec lo llamaba serrucho-por-consumo).
 - **Archivos:** index.html en la raíz, con toda la aplicación, y README.md con qué es el producto, el enlace publicado y esta spec.
 - **Nunca se sube:** claves, contraseñas ni datos personales. Esta versión no usa ninguno.
 - **Publicación:** desde la rama main, con GitHub Pages.

@@ -70,6 +70,18 @@
   .error { color: var(--error); font-weight: 600; margin: 12px 0 0; }
   .error:empty { display: none; }
 
+  .segmented { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .segmented legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+  .option {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    min-height: 52px; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 10px;
+    font-weight: 600; cursor: pointer; background: #fff;
+  }
+  .option input { position: absolute; opacity: 0; pointer-events: none; }
+  .option:has(input:checked) { border-color: var(--accent); background: var(--total-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   .empty { color: var(--muted); text-align: center; padding: 8px 0; margin: 0; }
 
   .person-name { font-size: 1.25rem; margin: 0 0 12px; }
@@ -109,6 +121,14 @@
   <h1>El serrucho</h1>
   <p class="lead">Cada quien paga lo suyo: anota qué consumió cada persona y mira cuánto le toca.</p>
 
+  <section class="card">
+    <fieldset class="segmented">
+      <legend>Los precios del menú…</legend>
+      <label class="option"><input type="radio" name="itbis" value="excluded" checked> No incluyen ITBIS</label>
+      <label class="option"><input type="radio" name="itbis" value="included"> Ya incluyen ITBIS</label>
+    </fieldset>
+  </section>
+
   <form id="add-form" class="card" novalidate autocomplete="off">
     <h2>Agrega un consumo</h2>
     <div class="field">
@@ -145,7 +165,10 @@
     items: [],            // { id, name, price, person }  person is a key into names
     names: new Map(),     // person key -> name as first written
     nextId: 1,
+    pricesIncludeItbis: false,
   };
+
+  const ITBIS_RATE = 0.18;
 
   const MESSAGES = {
     incomplete: "Completa el consumo y la persona",
@@ -176,14 +199,19 @@
   function compute() {
     const people = new Map();
     for (const key of state.names.keys()) {
-      people.set(key, { key, name: state.names.get(key), items: [], total: 0 });
+      people.set(key, { key, name: state.names.get(key), items: [], subtotal: 0 });
     }
     for (const item of state.items) {
       const p = people.get(item.person);
       p.items.push(item);
-      p.total += item.price;
+      // The subtotal is always before ITBIS: an ITBIS-inclusive price is divided by 1.18.
+      p.subtotal += state.pricesIncludeItbis ? item.price / (1 + ITBIS_RATE) : item.price;
     }
     const list = [...people.values()].filter((p) => p.items.length > 0);
+    for (const p of list) {
+      p.itbis = p.subtotal * ITBIS_RATE;
+      p.total = p.subtotal + p.itbis;
+    }
     // The table pays what each person pays, as shown.
     const table = round2(list.reduce((sum, p) => sum + round2(p.total), 0));
     return { list, table };
@@ -240,6 +268,10 @@
     return el("article", { class: "card person", "data-person": p.key },
       el("h2", { class: "person-name" }, p.name),
       items,
+      el("dl", { class: "breakdown" },
+        el("dt", {}, "Subtotal sin ITBIS"), el("dd", {}, money(p.subtotal)),
+        el("dt", {}, "ITBIS (18%)"), el("dd", {}, money(p.itbis)),
+      ),
       el("div", { class: "pay" },
         el("span", { class: "label" }, "Total a pagar"),
         el("strong", { class: "amount" }, money(p.total)),
@@ -288,6 +320,13 @@
     nameInput.focus();
     render();
   });
+
+  for (const radio of document.querySelectorAll('input[name="itbis"]')) {
+    radio.addEventListener("change", () => {
+      state.pricesIncludeItbis = document.querySelector('input[name="itbis"]:checked').value === "included";
+      render();
+    });
+  }
 
   form.addEventListener("input", () => { errorBox.textContent = ""; });
 

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f4ef">
+<title>El serrucho · por consumo</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --text: #1b1b1f;
+    --muted: #5d6070;
+    --accent: #0b7a4b;
+    --border: #d9d6cd;
+    --disabled: #b9c2bd;
+    --total-bg: #eef6f1;
+    --error: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.75rem; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  h2 { font-size: 1.125rem; margin: 0 0 12px; }
+
+  .card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .field { margin-bottom: 14px; }
+  .field > label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 1.25rem;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .btn {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 1.125rem;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .btn:disabled { background: var(--disabled); cursor: not-allowed; }
+  .error { color: var(--error); font-weight: 600; margin: 12px 0 0; }
+  .error:empty { display: none; }
+
+  .empty { color: var(--muted); text-align: center; padding: 8px 0; margin: 0; }
+
+  .person-name { font-size: 1.25rem; margin: 0 0 12px; }
+  .items { list-style: none; margin: 0; padding: 0; }
+  .item { padding: 12px 0; border-top: 1px solid var(--border); }
+  .item:first-child { border-top: 0; padding-top: 0; }
+  .item-top { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .item-name { overflow-wrap: anywhere; }
+  .item-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .item-actions { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  .item-actions .move-label { color: var(--muted); font-size: .875rem; white-space: nowrap; }
+  .item-actions input { flex: 1; min-width: 0; padding: 8px 12px; font-size: 1.125rem; }
+  .delete {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--error);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .breakdown { margin: 12px 0 0; display: grid; grid-template-columns: 1fr auto; row-gap: 4px; }
+  .breakdown dt { color: var(--muted); }
+  .breakdown dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .pay { background: var(--total-bg); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .pay .label { display: block; font-size: .875rem; color: var(--muted); }
+  .pay .amount { display: block; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .table-total .pay { margin-top: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>El serrucho</h1>
+  <p class="lead">Cada quien paga lo suyo: anota qué consumió cada persona y mira cuánto le toca.</p>
+
+  <form id="add-form" class="card" novalidate autocomplete="off">
+    <h2>Agrega un consumo</h2>
+    <div class="field">
+      <label for="item-name">Consumo</label>
+      <input type="text" id="item-name" placeholder="Ej.: pizza">
+    </div>
+    <div class="field">
+      <label for="item-price">Precio (RD$)</label>
+      <input type="text" id="item-price" inputmode="decimal" placeholder="0.00">
+    </div>
+    <div class="field">
+      <label for="item-person">Persona</label>
+      <input type="text" id="item-person" list="people" placeholder="Elige o escribe un nombre">
+    </div>
+    <button type="submit" class="btn">Agregar</button>
+    <p id="form-error" class="error" role="alert"></p>
+  </form>
+
+  <datalist id="people"></datalist>
+
+  <section id="people-list" aria-live="polite"></section>
+
+  <section class="card table-total">
+    <div class="pay">
+      <span class="label">Total de la mesa</span>
+      <strong id="table-total" class="amount" aria-live="polite">RD$0.00</strong>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Everything lives in memory: reloading the page starts an empty bill.
+  const state = {
+    items: [],            // { id, name, price, person }  person is a key into names
+    names: new Map(),     // person key -> name as first written
+    nextId: 1,
+  };
+
+  const MESSAGES = {
+    incomplete: "Completa el consumo y la persona",
+    badPrice: "Escribe un precio mayor que cero",
+  };
+
+  const tidy = (s) => String(s).trim().replace(/\s+/g, " ");
+  const keyOf = (s) => tidy(s).toLocaleLowerCase("es");
+
+  function personKey(raw) {
+    const key = keyOf(raw);
+    if (!state.names.has(key)) state.names.set(key, tidy(raw));
+    return key;
+  }
+
+  // A price is digits with an optional decimal part ("150", "150.50", "150,50").
+  function parsePrice(raw) {
+    const s = String(raw).trim().replace(",", ".");
+    if (!/^(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  const numberFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const money = (n) => "RD$" + numberFormat.format(round2(n));
+
+  function compute() {
+    const people = new Map();
+    for (const key of state.names.keys()) {
+      people.set(key, { key, name: state.names.get(key), items: [], total: 0 });
+    }
+    for (const item of state.items) {
+      const p = people.get(item.person);
+      p.items.push(item);
+      p.total += item.price;
+    }
+    const list = [...people.values()].filter((p) => p.items.length > 0);
+    // The table pays what each person pays, as shown.
+    const table = round2(list.reduce((sum, p) => sum + round2(p.total), 0));
+    return { list, table };
+  }
+
+  const el = (tag, attrs = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const c of children) node.append(c);
+    return node;
+  };
+
+  function itemRow(item, personName) {
+    const move = el("input", {
+      type: "text",
+      list: "people",
+      value: personName,
+      "aria-label": `Persona de ${item.name}`,
+      onchange: (e) => {
+        if (!tidy(e.target.value)) { e.target.value = personName; return; }
+        item.person = personKey(e.target.value);
+        render();
+      },
+      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+    });
+    const del = el("button", {
+      type: "button",
+      class: "delete",
+      "aria-label": `Eliminar ${item.name}`,
+      onclick: () => {
+        state.items = state.items.filter((i) => i.id !== item.id);
+        render();
+      },
+    }, "Eliminar");
+    return el("li", { class: "item" },
+      el("div", { class: "item-top" },
+        el("span", { class: "item-name" }, item.name),
+        el("span", { class: "item-price" }, money(item.price)),
+      ),
+      el("div", { class: "item-actions" },
+        el("span", { class: "move-label" }, "Lo pidió"),
+        move,
+        del,
+      ),
+    );
+  }
+
+  function personCard(p) {
+    const items = el("ul", { class: "items" }, ...p.items.map((i) => itemRow(i, p.name)));
+    return el("article", { class: "card person", "data-person": p.key },
+      el("h2", { class: "person-name" }, p.name),
+      items,
+      el("div", { class: "pay" },
+        el("span", { class: "label" }, "Total a pagar"),
+        el("strong", { class: "amount" }, money(p.total)),
+      ),
+    );
+  }
+
+  function render() {
+    const { list, table } = compute();
+
+    // A person left without items stops showing, here and in the suggestions.
+    for (const key of [...state.names.keys()]) {
+      if (!list.some((p) => p.key === key)) state.names.delete(key);
+    }
+
+    const container = document.getElementById("people-list");
+    container.replaceChildren(
+      ...(list.length
+        ? list.map(personCard)
+        : [el("div", { class: "card" }, el("p", { class: "empty" }, "Agrega el primer consumo"))]),
+    );
+
+    document.getElementById("people").replaceChildren(
+      ...list.map((p) => el("option", { value: p.name })),
+    );
+    document.getElementById("table-total").textContent = money(table);
+  }
+
+  const form = document.getElementById("add-form");
+  const nameInput = document.getElementById("item-name");
+  const priceInput = document.getElementById("item-price");
+  const personInput = document.getElementById("item-person");
+  const errorBox = document.getElementById("form-error");
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = tidy(nameInput.value);
+    const person = tidy(personInput.value);
+    if (!name || !person) { errorBox.textContent = MESSAGES.incomplete; return; }
+    const price = parsePrice(priceInput.value);
+    if (price === null) { errorBox.textContent = MESSAGES.badPrice; return; }
+
+    state.items.push({ id: state.nextId++, name, price, person: personKey(person) });
+    errorBox.textContent = "";
+    form.reset();
+    nameInput.focus();
+    render();
+  });
+
+  form.addEventListener("input", () => { errorBox.textContent = ""; });
+
+  render();
+</script>
+</body>
+</html>
